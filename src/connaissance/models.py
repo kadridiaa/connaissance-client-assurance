@@ -1,0 +1,83 @@
+"""Scoring de résiliation : comparaison de 4 modèles et explications SHAP."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from lightgbm import LGBMClassifier
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from xgboost import XGBClassifier
+
+TARGET = "resiliation_6m"
+CATEGORICAL = ["region", "canal_prefere"]
+NUMERIC = ["age", "anciennete_ans", "nb_contrats", "contrat_auto", "contrat_habitation", "prime_annuelle",
+           "prime_par_contrat", "hausse_prime_pct", "nb_sinistres_12m", "nb_appels_12m", "nb_reclamations_12m",
+           "demenagement_recent", "changement_vehicule_recent", "naissance_12m", "jours_depuis_dernier_appel",
+           "a_verbatim", "tonalite_verbatim"]
+
+
+def feature_columns(df: pd.DataFrame) -> list[str]:
+    return NUMERIC + [c for c in df.columns if c.startswith("theme_")]
+
+
+def make_models(seed: int = 0) -> dict[str, object]:
+    return {
+        "Régression logistique": LogisticRegression(max_iter=2000, C=0.5),
+        "Random Forest": RandomForestClassifier(n_estimators=400, min_samples_leaf=20, random_state=seed, n_jobs=-1),
+        "XGBoost": XGBClassifier(n_estimators=400, max_depth=3, learning_rate=0.05, subsample=0.8,
+                                 colsample_bytree=0.8, random_state=seed, eval_metric="logloss"),
+        "LightGBM": LGBMClassifier(n_estimators=400, num_leaves=15, learning_rate=0.03, min_child_samples=40,
+                                   subsample=0.8, subsample_freq=1, colsample_bytree=0.8, random_state=seed,
+                                   verbose=-1),
+    }
+
+
+def pipeline(model, numeric: list[str]) -> Pipeline:
+    pre = ColumnTransformer([
+        ("num", StandardScaler(), numeric),
+        ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CATEGORICAL),
+    ])
+    return Pipeline([("pre", pre), ("model", model)])
+
+
+def lift_top_decile(y: np.ndarray, p: np.ndarray) -> float:
+    """Taux de résiliation dans les 10 % de clients les mieux scorés / taux moyen."""
+    k = max(1, len(p) // 10)
+    top = np.argsort(-p)[:k]
+    return float(y[top].mean() / y.mean())
+
+
+def compare(df: pd.DataFrame, seed: int = 0):
+    numeric = feature_columns(df)
+    X, y = df[numeric + CATEGORICAL], df[TARGET].to_numpy()
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, stratify=y, random_state=seed)
+    rows, fitted = [], {}
+    for name, model in make_models(seed).items():
+        pipe = pipeline(model, numeric).fit(X_tr, y_tr)
+        p = pipe.predict_proba(X_te)[:, 1]
+        rows.append({"modèle": name, "AUC": roc_auc_score(y_te, p), "PR-AUC": average_precision_score(y_te, p),
+                     "Brier": brier_score_loss(y_te, p), "Lift top 10 %": lift_top_decile(y_te, p)})
+        fitted[name] = pipe
+    results = pd.DataFrame(rows).sort_values("AUC", ascending=False).reset_index(drop=True)
+    return results, fitted, (X_te, y_te)
+
+
+def shap_importance(pipe: Pipeline, X: pd.DataFrame, max_rows: int = 1500) -> pd.Series:
+    """Importance globale SHAP (moyenne des |valeurs SHAP|) d'un modèle à arbres."""
+    import shap
+
+    pre, model = pipe.named_steps["pre"], pipe.named_steps["model"]
+    Xt = pre.transform(X.iloc[:max_rows])
+    names = [n.split("__", 1)[1] for n in pre.get_feature_names_out()]
+    values = shap.TreeExplainer(model).shap_values(Xt)
+    if isinstance(values, list):
+        values = values[1]
+    if values.ndim == 3:
+        values = values[:, :, 1]
+    return pd.Series(np.abs(values).mean(axis=0), index=names).sort_values(ascending=False)
