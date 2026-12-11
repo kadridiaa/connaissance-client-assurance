@@ -53,6 +53,34 @@ def lift_top_decile(y: np.ndarray, p: np.ndarray) -> float:
     return float(y[top].mean() / y.mean())
 
 
+def gain_curve(y: np.ndarray, p: np.ndarray, steps: int = 10) -> pd.DataFrame:
+    """Courbe de gains : part des résiliations captées quand on contacte les x % de clients les mieux scorés.
+
+    Sert à dimensionner une campagne de rétention selon la capacité des conseillers.
+    """
+    y, p = np.asarray(y), np.asarray(p)
+    if y.sum() == 0:
+        raise ValueError("aucune résiliation dans y : courbe de gains non définie")
+    order = np.argsort(-p, kind="stable")
+    cum = np.cumsum(y[order])
+    rows = []
+    for i in range(1, steps + 1):
+        k = max(1, int(round(len(y) * i / steps)))
+        rows.append({"part_contactee": i / steps, "clients": k,
+                     "resiliations_captees": int(cum[k - 1]),
+                     "taux_capture": float(cum[k - 1] / y.sum())})
+    return pd.DataFrame(rows)
+
+
+def capacity_for_capture(y: np.ndarray, p: np.ndarray, target: float = 0.5) -> int:
+    """Nombre minimal de clients à contacter (par score décroissant) pour capter `target` des résiliations."""
+    if not 0 < target <= 1:
+        raise ValueError("target doit être dans ]0, 1]")
+    y, p = np.asarray(y), np.asarray(p)
+    cum = np.cumsum(y[np.argsort(-p, kind="stable")])
+    return int(np.searchsorted(cum, target * y.sum() - 1e-9) + 1)
+
+
 def compare(df: pd.DataFrame, seed: int = 0):
     numeric = feature_columns(df)
     X, y = df[numeric + CATEGORICAL], df[TARGET].to_numpy()
