@@ -81,6 +81,24 @@ def capacity_for_capture(y: np.ndarray, p: np.ndarray, target: float = 0.5) -> i
     return int(np.searchsorted(cum, target * y.sum() - 1e-9) + 1)
 
 
+def calibration_table(y: np.ndarray, p: np.ndarray, bins: int = 5) -> pd.DataFrame:
+    """Score moyen et taux de résiliation observé, par tranche de clients de même effectif.
+
+    Un score bien calibré se lit comme une probabilité : utile pour chiffrer les primes à risque."""
+    df = pd.DataFrame({"y": np.asarray(y), "p": np.asarray(p)}).sort_values("p", kind="stable")
+    df["tranche"] = np.arange(len(df)) * bins // len(df) + 1
+    g = df.groupby("tranche")
+    out = pd.DataFrame({"clients": g.size(), "score_moyen": g.p.mean(), "taux_observe": g.y.mean()})
+    out["ecart"] = out.score_moyen - out.taux_observe
+    return out.reset_index()
+
+
+def expected_calibration_error(y: np.ndarray, p: np.ndarray, bins: int = 5) -> float:
+    """Écart absolu moyen entre score et taux observé, pondéré par l'effectif des tranches (0 = parfait)."""
+    t = calibration_table(y, p, bins)
+    return float((t.ecart.abs() * t.clients).sum() / t.clients.sum())
+
+
 def compare(df: pd.DataFrame, seed: int = 0):
     numeric = feature_columns(df)
     X, y = df[numeric + CATEGORICAL], df[TARGET].to_numpy()
