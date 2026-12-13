@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 from scipy import stats
 
@@ -19,6 +21,19 @@ def signal_tests(df: pd.DataFrame) -> pd.DataFrame:
         rows.append({"signal": s, "clients concernés": int(flag.sum()), "taux avec": with_,
                      "taux sans": without, "risque relatif": with_ / without, "chi2": chi2, "p-value": p})
     return pd.DataFrame(rows).sort_values("risque relatif", ascending=False)
+
+
+def ab_sample_size(base_rate: float, relative_reduction: float, alpha: float = 0.05, power: float = 0.8) -> int:
+    """Clients nécessaires par groupe (contactés / témoins) pour prouver une baisse relative des résiliations.
+
+    Test bilatéral de comparaison de deux proportions, approximation normale."""
+    if not 0 < base_rate < 1 or not 0 < relative_reduction < 1:
+        raise ValueError("base_rate et relative_reduction doivent être dans ]0, 1[")
+    p1, p2 = base_rate, base_rate * (1 - relative_reduction)
+    z_a, z_b = stats.norm.ppf(1 - alpha / 2), stats.norm.ppf(power)
+    mean = (p1 + p2) / 2
+    num = z_a * math.sqrt(2 * mean * (1 - mean)) + z_b * math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))
+    return math.ceil((num / (p1 - p2)) ** 2)
 
 
 def price_test(df: pd.DataFrame) -> dict:

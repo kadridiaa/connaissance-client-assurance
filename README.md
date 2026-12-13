@@ -90,4 +90,4 @@ pytest
 - Modèle de souscription (appétence au multi-équipement) en plus de la résiliation.
 - Backtest temporel et suivi de la dérive du score.
 - Embeddings de phrases pour les verbatims, à la place du TF-IDF.
-- Mesurer l'efficacité du plan de contact par un test A/B (groupe témoin).
+- Mesurer l'efficacité du plan de contact par un test A/B. L'effectif est déjà calculé par `stats.ab_sample_size` : pour prouver une baisse de 20 % des résiliations, il faut 1 129 clients par groupe dans la tranche la plus risquée (24,4 % de résiliations), contre 4 210 sur l'ensemble du portefeuille (7,8 %).
