@@ -53,6 +53,22 @@ def lift_top_decile(y: np.ndarray, p: np.ndarray) -> float:
     return float(y[top].mean() / y.mean())
 
 
+def lift_interval(y: np.ndarray, p: np.ndarray, n_boot: int = 1000, level: float = 0.95,
+                  seed: int = 0) -> tuple[float, float]:
+    """Intervalle de confiance du lift (bootstrap sur les clients) : dit si l'écart entre deux modèles compte."""
+    y, p = np.asarray(y), np.asarray(p)
+    if y.sum() == 0:
+        raise ValueError("aucune résiliation dans y : lift non défini")
+    rng = np.random.default_rng(seed)
+    values = []
+    while len(values) < n_boot:
+        i = rng.integers(0, len(y), len(y))
+        if y[i].any():
+            values.append(lift_top_decile(y[i], p[i]))
+    low, high = np.quantile(values, [(1 - level) / 2, (1 + level) / 2])
+    return float(low), float(high)
+
+
 def gain_curve(y: np.ndarray, p: np.ndarray, steps: int = 10) -> pd.DataFrame:
     """Courbe de gains : part des résiliations captées quand on contacte les x % de clients les mieux scorés.
 

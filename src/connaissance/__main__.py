@@ -5,7 +5,7 @@ from pathlib import Path
 
 import typer
 
-from . import report
+from . import models, report
 from .generate import save
 from .pipeline import run
 
@@ -22,6 +22,9 @@ def main(n: int = 6000, seed: int = 0, out: Path = ROOT / "report" / "rapport.ht
                                                                      index=False)
     report.write(r, out)
     typer.echo(r["results"].round(3).to_string(index=False))
+    X_te, y_te = r["test"]
+    low, high = models.lift_interval(y_te, r["fitted"][r["best"]].predict_proba(X_te)[:, 1])
+    typer.echo(f"\nLift top 10 % de {r['best']} : intervalle à 95 % [{low:.2f} ; {high:.2f}]")
     typer.echo(f"\nRapport : {out}")
 
 
