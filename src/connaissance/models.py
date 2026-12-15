@@ -143,3 +143,19 @@ def shap_importance(pipe: Pipeline, X: pd.DataFrame, max_rows: int = 1500) -> pd
     if values.ndim == 3:
         values = values[:, :, 1]
     return pd.Series(np.abs(values).mean(axis=0), index=names).sort_values(ascending=False)
+
+
+def campaign_profit(y: np.ndarray, p: np.ndarray, value_saved: float, contact_cost: float,
+                    success_rate: float = 0.3) -> pd.DataFrame:
+    """Gain net d'une campagne de rétention selon le nombre de clients contactés.
+
+    On contacte les clients par risque décroissant. Chaque résiliant contacté est
+    retenu avec la probabilité `success_rate` et rapporte `value_saved` ; chaque
+    contact coûte `contact_cost`. Renvoie une ligne par taille de campagne,
+    ce qui permet de choisir combien de clients appeler plutôt qu'un seuil arbitraire."""
+    y = np.asarray(y)
+    order = np.argsort(-np.asarray(p), kind="stable")
+    caught = np.cumsum(y[order])
+    k = np.arange(1, len(y) + 1)
+    profit = caught * success_rate * value_saved - k * contact_cost
+    return pd.DataFrame({"contactes": k, "resiliants_touches": caught, "gain_net": profit})
