@@ -159,3 +159,19 @@ def campaign_profit(y: np.ndarray, p: np.ndarray, value_saved: float, contact_co
     k = np.arange(1, len(y) + 1)
     profit = caught * success_rate * value_saved - k * contact_cost
     return pd.DataFrame({"contactes": k, "resiliants_touches": caught, "gain_net": profit})
+
+
+def ks_statistic(y: np.ndarray, p: np.ndarray) -> float:
+    """Statistique de Kolmogorov-Smirnov : plus grand écart entre la part cumulée des
+    résiliants et celle des clients fidèles quand on parcourt les scores par ordre
+    décroissant. 0 = le score ne sépare rien, 1 = séparation parfaite. Indicateur
+    classique en scoring, plus parlant pour les métiers que l'AUC."""
+    y, p = np.asarray(y), np.asarray(p, dtype=float)
+    if y.min() == y.max():
+        raise ValueError("il faut des résiliants et des clients fidèles")
+    order = np.argsort(-p, kind="stable")
+    y, p = y[order], p[order]
+    cum_pos = np.cumsum(y) / y.sum()
+    cum_neg = np.cumsum(1 - y) / (1 - y).sum()
+    last = np.r_[p[1:] != p[:-1], True]  # ne mesurer l'écart qu'entre deux scores différents
+    return float(np.max(np.abs(cum_pos - cum_neg)[last]))
