@@ -175,3 +175,17 @@ def ks_statistic(y: np.ndarray, p: np.ndarray) -> float:
     cum_neg = np.cumsum(1 - y) / (1 - y).sum()
     last = np.r_[p[1:] != p[:-1], True]  # ne mesurer l'écart qu'entre deux scores différents
     return float(np.max(np.abs(cum_pos - cum_neg)[last]))
+
+
+def gini_coefficient(y: np.ndarray, p: np.ndarray) -> float:
+    """Indice de Gini du score (ou « accuracy ratio »), l'indicateur usuel en assurance
+    et en crédit : 2 x AUC - 1, calculé ici à partir des rangs (Mann-Whitney), les
+    ex aequo recevant le rang moyen. 0 = score aléatoire, 1 = classement parfait,
+    négatif = score inversé."""
+    y, p = np.asarray(y), np.asarray(p, dtype=float)
+    n_pos, n_neg = int(y.sum()), int((1 - y).sum())
+    if n_pos == 0 or n_neg == 0:
+        raise ValueError("il faut des résiliants et des clients fidèles")
+    ranks = pd.Series(p).rank(method="average").to_numpy()
+    auc = (ranks[y == 1].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
+    return float(2 * auc - 1)
