@@ -189,3 +189,17 @@ def gini_coefficient(y: np.ndarray, p: np.ndarray) -> float:
     ranks = pd.Series(p).rank(method="average").to_numpy()
     auc = (ranks[y == 1].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
     return float(2 * auc - 1)
+
+
+def brier_skill_score(y: np.ndarray, p: np.ndarray) -> float:
+    """Score de Brier rapporté à celui d'une prévision naïve qui donne à tout le monde
+    le taux moyen de résiliation : 1 - Brier(modèle) / Brier(taux moyen).
+    1 = probabilités parfaites, 0 = pas mieux que le taux moyen, négatif = pire.
+    Utile car le Brier brut dépend du taux de résiliation et se compare mal d'un
+    portefeuille à l'autre."""
+    y, p = np.asarray(y, dtype=float), np.asarray(p, dtype=float)
+    base = y.mean()
+    ref = brier_score_loss(y, np.full_like(p, base))
+    if ref == 0:
+        raise ValueError("il faut des résiliants et des clients fidèles")
+    return float(1 - brier_score_loss(y, p) / ref)
