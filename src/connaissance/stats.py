@@ -18,9 +18,25 @@ def signal_tests(df: pd.DataFrame) -> pd.DataFrame:
         table = pd.crosstab(flag, df[TARGET])
         chi2, p, *_ = stats.chi2_contingency(table)
         with_, without = df.loc[flag, TARGET].mean(), df.loc[~flag, TARGET].mean()
+        low, high = relative_risk_ci(int(df.loc[flag, TARGET].sum()), int(flag.sum()),
+                                     int(df.loc[~flag, TARGET].sum()), int((~flag).sum()))
         rows.append({"signal": s, "clients concernés": int(flag.sum()), "taux avec": with_,
-                     "taux sans": without, "risque relatif": with_ / without, "chi2": chi2, "p-value": p})
+                     "taux sans": without, "risque relatif": with_ / without, "RR IC95 bas": low,
+                     "RR IC95 haut": high, "chi2": chi2, "p-value": p})
     return pd.DataFrame(rows).sort_values("risque relatif", ascending=False)
+
+
+def relative_risk_ci(events_a: int, n_a: int, events_b: int, n_b: int, alpha: float = 0.05) -> tuple[float, float]:
+    """Intervalle de confiance du risque relatif (groupe a / groupe b), méthode log de Katz.
+
+    Sert à vérifier qu'un moment de vie multiplie vraiment le risque de résiliation
+    (borne basse > 1) et pas seulement par hasard sur un petit groupe."""
+    if not (0 < events_a <= n_a and 0 < events_b <= n_b):
+        raise ValueError("il faut au moins un événement et pas plus d'événements que de clients dans chaque groupe")
+    rr = (events_a / n_a) / (events_b / n_b)
+    se = math.sqrt(1 / events_a - 1 / n_a + 1 / events_b - 1 / n_b)
+    z = stats.norm.ppf(1 - alpha / 2)
+    return rr * math.exp(-z * se), rr * math.exp(z * se)
 
 
 def ab_sample_size(base_rate: float, relative_reduction: float, alpha: float = 0.05, power: float = 0.8) -> int:
