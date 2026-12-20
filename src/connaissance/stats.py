@@ -23,7 +23,29 @@ def signal_tests(df: pd.DataFrame) -> pd.DataFrame:
         rows.append({"signal": s, "clients concernés": int(flag.sum()), "taux avec": with_,
                      "taux sans": without, "risque relatif": with_ / without, "RR IC95 bas": low,
                      "RR IC95 haut": high, "chi2": chi2, "p-value": p})
-    return pd.DataFrame(rows).sort_values("risque relatif", ascending=False)
+    out = pd.DataFrame(rows)
+    out["p-value ajustée (BH)"] = benjamini_hochberg(out["p-value"])
+    return out.sort_values("risque relatif", ascending=False)
+
+
+def benjamini_hochberg(pvalues) -> list[float]:
+    """p-values ajustées par Benjamini-Hochberg (contrôle du taux de fausses découvertes).
+
+    On teste plusieurs moments de vie à la fois : sans correction, un signal peut paraître
+    significatif par hasard. Une p-value ajustée < 0.05 garde le taux de fausses découvertes
+    sous 5 %. Renvoie les valeurs dans l'ordre d'entrée."""
+    p = [float(x) for x in pvalues]
+    if any(not 0 <= x <= 1 for x in p):
+        raise ValueError("les p-values doivent être dans [0, 1]")
+    m = len(p)
+    order = sorted(range(m), key=lambda i: p[i])
+    adjusted = [0.0] * m
+    running = 1.0
+    for rank in range(m, 0, -1):
+        i = order[rank - 1]
+        running = min(running, p[i] * m / rank)
+        adjusted[i] = running
+    return adjusted
 
 
 def relative_risk_ci(events_a: int, n_a: int, events_b: int, n_b: int, alpha: float = 0.05) -> tuple[float, float]:

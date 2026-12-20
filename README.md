@@ -40,7 +40,7 @@ src/connaissance/
   features.sql     Table de modélisation (DuckDB) : agrégats 12 mois, moments de vie 6 mois
   features.py      Exécution du SQL + thèmes et tonalité des verbatims
   models.py        4 modèles, AUC / PR-AUC / Brier / lift, importance SHAP
-  stats.py         χ² et risque relatif avec IC 95 % (Katz) sur les moments de vie, Mann-Whitney et Spearman sur la hausse de prime
+  stats.py         χ² et risque relatif avec IC 95 % (Katz) sur les moments de vie (p-values corrigées par Benjamini-Hochberg), Mann-Whitney et Spearman sur la hausse de prime
   segmentation.py  CAH -> choix de k (silhouette) -> k-means initialisé par la CAH, profilage
   pipeline.py      Enchaîne l'étude et construit le plan de contact
   report.py        Rapport HTML
