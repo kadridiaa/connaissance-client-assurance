@@ -203,3 +203,18 @@ def brier_skill_score(y: np.ndarray, p: np.ndarray) -> float:
     if ref == 0:
         raise ValueError("il faut des résiliants et des clients fidèles")
     return float(1 - brier_score_loss(y, p) / ref)
+
+
+def precision_recall_at_k(y: np.ndarray, p: np.ndarray, k: int) -> dict:
+    """Précision et rappel quand on contacte les `k` clients les plus risqués.
+
+    Précision = part de vrais résiliants parmi les k appelés (efficacité des conseillers) ;
+    rappel = part de toutes les résiliations couvertes par ces k appels. Les ex aequo
+    à la frontière sont départagés par l'ordre d'origine, comme dans `gain_curve`."""
+    y, p = np.asarray(y), np.asarray(p, dtype=float)
+    if not 1 <= k <= len(y):
+        raise ValueError("k doit être compris entre 1 et le nombre de clients")
+    if y.sum() == 0:
+        raise ValueError("il faut au moins un résiliant")
+    hits = int(y[np.argsort(-p, kind="stable")][:k].sum())
+    return {"k": k, "resiliants_touches": hits, "precision": hits / k, "rappel": hits / int(y.sum())}
