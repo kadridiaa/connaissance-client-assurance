@@ -218,3 +218,27 @@ def precision_recall_at_k(y: np.ndarray, p: np.ndarray, k: int) -> dict:
         raise ValueError("il faut au moins un résiliant")
     hits = int(y[np.argsort(-p, kind="stable")][:k].sum())
     return {"k": k, "resiliants_touches": hits, "precision": hits / k, "rappel": hits / int(y.sum())}
+
+
+def paired_auc_difference(y: np.ndarray, p_a: np.ndarray, p_b: np.ndarray, n_boot: int = 1000,
+                          level: float = 0.95, seed: int = 0) -> dict:
+    """Écart d'AUC entre deux modèles évalués sur les mêmes clients, avec intervalle de
+    confiance par bootstrap apparié (on tire les mêmes clients pour les deux modèles).
+
+    Le tirage apparié tient compte du fait que les deux modèles se trompent souvent sur les
+    mêmes clients : l'intervalle est plus étroit et plus juste que deux intervalles séparés.
+    Si l'intervalle contient 0, le tableau de comparaison ne permet pas de départager les modèles."""
+    y, p_a, p_b = np.asarray(y), np.asarray(p_a, dtype=float), np.asarray(p_b, dtype=float)
+    if not len(y) == len(p_a) == len(p_b):
+        raise ValueError("y, p_a et p_b doivent avoir la même longueur")
+    if y.min() == y.max():
+        raise ValueError("il faut des résiliants et des clients fidèles")
+    rng = np.random.default_rng(seed)
+    diffs = []
+    while len(diffs) < n_boot:
+        i = rng.integers(0, len(y), len(y))
+        if 0 < y[i].sum() < len(i):
+            diffs.append(roc_auc_score(y[i], p_a[i]) - roc_auc_score(y[i], p_b[i]))
+    low, high = np.quantile(diffs, [(1 - level) / 2, (1 + level) / 2])
+    return {"ecart_auc": float(roc_auc_score(y, p_a) - roc_auc_score(y, p_b)),
+            "ic_bas": float(low), "ic_haut": float(high), "significatif": bool(low > 0 or high < 0)}
