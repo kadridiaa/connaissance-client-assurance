@@ -1,21 +1,36 @@
 import numpy as np
 import pytest
 
-from connaissance.stats import population_stability_index
+from connaissance.models import population_stability_index
 
 
-def test_meme_distribution_psi_proche_de_zero():
+def test_same_distribution_is_stable():
     rng = np.random.default_rng(0)
-    assert population_stability_index(rng.normal(size=5000), rng.normal(size=5000)) < 0.02
+    psi, detail = population_stability_index(rng.beta(2, 8, 5000), rng.beta(2, 8, 5000))
+    assert psi < 0.02
+    assert len(detail) == 10
+    assert detail.part_attendue.sum() == pytest.approx(1)
 
 
-def test_decalage_donne_un_psi_eleve():
+def test_shifted_scores_drift():
     rng = np.random.default_rng(1)
-    assert population_stability_index(rng.normal(size=5000), rng.normal(1.0, 1, size=5000)) > 0.25
+    base = rng.beta(2, 8, 5000)
+    psi_small, _ = population_stability_index(base, np.clip(base + 0.02, 0, 1))
+    psi_big, _ = population_stability_index(base, rng.beta(4, 6, 5000))
+    assert psi_small < psi_big
+    assert psi_big > 0.25
 
 
-def test_valeurs_manquantes_ignorees_et_echantillon_vide_refuse():
-    x = np.array([1.0, 2.0, np.nan, 3.0, 4.0])
-    assert population_stability_index(x, x, bins=2) == pytest.approx(0.0)
+def test_known_value_two_bins():
+    exp = np.array([0.1, 0.2, 0.8, 0.9])
+    act = np.array([0.1, 0.8, 0.85, 0.9])
+    psi, d = population_stability_index(exp, act, bins=2)
+    assert d.part_observee.tolist() == [0.25, 0.75]
+    assert psi == pytest.approx((0.25 - 0.5) * np.log(0.5) + (0.75 - 0.5) * np.log(1.5))
+
+
+def test_validation():
     with pytest.raises(ValueError):
-        population_stability_index([np.nan], [1.0])
+        population_stability_index([0.1], [0.2], bins=1)
+    with pytest.raises(ValueError):
+        population_stability_index([], [0.2])
