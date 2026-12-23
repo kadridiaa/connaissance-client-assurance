@@ -242,3 +242,27 @@ def paired_auc_difference(y: np.ndarray, p_a: np.ndarray, p_b: np.ndarray, n_boo
     low, high = np.quantile(diffs, [(1 - level) / 2, (1 + level) / 2])
     return {"ecart_auc": float(roc_auc_score(y, p_a) - roc_auc_score(y, p_b)),
             "ic_bas": float(low), "ic_haut": float(high), "significatif": bool(low > 0 or high < 0)}
+
+
+def calibration_slope_intercept(y: np.ndarray, p: np.ndarray, eps: float = 1e-6) -> dict:
+    """Pente et intercept de calibration (régression logistique de y sur logit(p)).
+
+    Un score parfaitement calibré donne une pente de 1 et un intercept de 0. Une pente
+    inférieure à 1 signale des scores trop extrêmes (surapprentissage), un intercept
+    non nul un niveau moyen décalé (par exemple un taux de résiliation qui a changé).
+    Renvoie aussi `recalibrer`, la fonction p -> p corrigé (recalibration logistique
+    sans réentraîner le modèle), à estimer sur un échantillon de calibration distinct.
+    """
+    y = np.asarray(y)
+    p = np.clip(np.asarray(p, dtype=float), eps, 1 - eps)
+    if len(np.unique(y)) < 2:
+        raise ValueError("y doit contenir les deux classes")
+    logit = np.log(p / (1 - p)).reshape(-1, 1)
+    lr = LogisticRegression(C=1e6, max_iter=1000).fit(logit, y)
+    slope, intercept = float(lr.coef_[0, 0]), float(lr.intercept_[0])
+
+    def recalibrer(q):
+        q = np.clip(np.asarray(q, dtype=float), eps, 1 - eps)
+        return 1 / (1 + np.exp(-(intercept + slope * np.log(q / (1 - q)))))
+
+    return {"pente": slope, "intercept": intercept, "recalibrer": recalibrer}
