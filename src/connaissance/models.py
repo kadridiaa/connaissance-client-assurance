@@ -242,30 +242,3 @@ def paired_auc_difference(y: np.ndarray, p_a: np.ndarray, p_b: np.ndarray, n_boo
     low, high = np.quantile(diffs, [(1 - level) / 2, (1 + level) / 2])
     return {"ecart_auc": float(roc_auc_score(y, p_a) - roc_auc_score(y, p_b)),
             "ic_bas": float(low), "ic_haut": float(high), "significatif": bool(low > 0 or high < 0)}
-
-
-def population_stability_index(expected: np.ndarray, actual: np.ndarray, bins: int = 10,
-                               eps: float = 1e-4) -> tuple[float, pd.DataFrame]:
-    """Indice de stabilité de population (PSI) : le score d'aujourd'hui (`actual`) est-il
-    distribué comme celui de la population d'apprentissage (`expected`) ?
-
-    Les tranches sont les déciles (ou `bins` quantiles) des scores d'apprentissage ; le PSI
-    vaut somme((a - e) × ln(a / e)) sur les parts e et a de chaque tranche (`eps` évite
-    ln(0) quand une tranche est vide). Lecture usuelle : < 0,1 stable, 0,1–0,25 à surveiller,
-    > 0,25 dérive forte (recalibrer ou réentraîner). Renvoie le PSI et le détail par tranche.
-    """
-    expected = np.asarray(expected, dtype=float)
-    actual = np.asarray(actual, dtype=float)
-    if bins < 2:
-        raise ValueError("bins doit être au moins 2")
-    if len(expected) == 0 or len(actual) == 0:
-        raise ValueError("les deux échantillons doivent être non vides")
-    edges = np.unique(np.quantile(expected, np.linspace(0, 1, bins + 1)))
-    edges[0], edges[-1] = -np.inf, np.inf
-    e = np.histogram(expected, edges)[0] / len(expected)
-    a = np.histogram(actual, edges)[0] / len(actual)
-    e_c, a_c = np.clip(e, eps, None), np.clip(a, eps, None)
-    contrib = (a_c - e_c) * np.log(a_c / e_c)
-    detail = pd.DataFrame({"tranche": range(1, len(e) + 1), "part_attendue": e, "part_observee": a,
-                           "contribution": contrib})
-    return float(contrib.sum()), detail
