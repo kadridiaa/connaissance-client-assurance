@@ -266,3 +266,35 @@ def calibration_slope_intercept(y: np.ndarray, p: np.ndarray, eps: float = 1e-6)
         return 1 / (1 + np.exp(-(intercept + slope * np.log(q / (1 - q)))))
 
     return {"pente": slope, "intercept": intercept, "recalibrer": recalibrer}
+
+
+def hosmer_lemeshow(y: np.ndarray, p: np.ndarray, groups: int = 10) -> dict:
+    """Test de Hosmer-Lemeshow : le score est-il calibré tranche par tranche ?
+
+    Les clients sont rangés par score croissant puis coupés en `groups` tranches de même
+    taille. Dans chaque tranche on compare les résiliations observées à la somme des
+    probabilités annoncées (et de même pour les non-résiliations) ; la statistique suit
+    approximativement un khi-deux à `groups - 2` degrés de liberté. Une p-valeur faible
+    (< 0,05) indique un écart de calibration à corriger (par exemple avec
+    `calibration_slope_intercept`). Renvoie la statistique, la p-valeur et la table par tranche.
+    """
+    from scipy.stats import chi2
+
+    y = np.asarray(y, dtype=float)
+    p = np.asarray(p, dtype=float)
+    if len(y) != len(p):
+        raise ValueError("y et p doivent avoir la même longueur")
+    if groups < 3 or groups > len(y):
+        raise ValueError("il faut 3 <= groups <= nombre de clients")
+    order = np.argsort(p, kind="stable")
+    rows = []
+    for part in np.array_split(order, groups):
+        n, obs, exp = len(part), y[part].sum(), p[part].sum()
+        rows.append({"clients": n, "observés": obs, "attendus": exp,
+                     "score moyen": exp / n, "taux observé": obs / n})
+    table = pd.DataFrame(rows)
+    n, obs, exp = table["clients"], table["observés"], table["attendus"]
+    eps = 1e-12
+    stat = float((((obs - exp) ** 2) / np.maximum(exp, eps)
+                  + ((obs - exp) ** 2) / np.maximum(n - exp, eps)).sum())
+    return {"statistique": stat, "p_valeur": float(chi2.sf(stat, groups - 2)), "table": table}
