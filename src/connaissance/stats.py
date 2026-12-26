@@ -104,3 +104,38 @@ def population_stability_index(expected, actual, bins: int = 10) -> float:
     eps = 1e-4
     pe, pa = np.clip(pe, eps, None), np.clip(pa, eps, None)
     return float(np.sum((pa - pe) * np.log(pa / pe)))
+
+
+def wilson_interval(events: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
+    """Intervalle de Wilson d'une proportion (événements / n).
+
+    Contrairement à l'intervalle « p ± z·√(p(1-p)/n) », il reste dans [0, 1] et ne se réduit
+    pas à un point quand le groupe est petit ou qu'aucun client n'a résilié."""
+    if n <= 0 or not 0 <= events <= n:
+        raise ValueError("il faut n > 0 et 0 <= événements <= n")
+    z = stats.norm.ppf(1 - alpha / 2)
+    p = events / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    demi = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return max(0.0, centre - demi), min(1.0, centre + demi)
+
+
+def rate_by_band(df: pd.DataFrame, column: str, edges, target: str = TARGET, alpha: float = 0.05) -> pd.DataFrame:
+    """Taux de résiliation par tranche d'une variable (ex. ancienneté), avec intervalle de Wilson.
+
+    `edges` donne les bornes des tranches [a, b[ ; la dernière tranche est fermée à droite.
+    Les tranches vides sont gardées (effectif 0, taux et bornes vides) pour que le tableau
+    ait toujours la même forme d'un mois sur l'autre."""
+    edges = list(edges)
+    if len(edges) < 2 or any(b <= a for a, b in zip(edges, edges[1:])):
+        raise ValueError("il faut au moins deux bornes strictement croissantes")
+    rows = []
+    for i, (a, b) in enumerate(zip(edges, edges[1:])):
+        last = i == len(edges) - 2
+        mask = (df[column] >= a) & ((df[column] <= b) if last else (df[column] < b))
+        n = int(mask.sum())
+        ev = int(df.loc[mask, target].sum())
+        low, high = wilson_interval(ev, n, alpha) if n else (float("nan"), float("nan"))
+        rows.append({"tranche": f"[{a:g}, {b:g}{']' if last else '['}", "clients": n, "resiliations": ev,
+                     "taux": ev / n if n else float("nan"), "ic_bas": low, "ic_haut": high})
+    return pd.DataFrame(rows)
